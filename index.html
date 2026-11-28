@@ -414,9 +414,52 @@ function ask(o){
       const away=P.position.clone().sub(o.position).setY(0);if(away.lengthSq()<.001)away.z=1;P.position.addScaledVector(away.normalize(),3)}
     cool=1.2;hud();document.getElementById("b").onclick=hide});
 }
+const couponKey = "sainsquest.izzul.aiskrim.v1";
+const sessionCoupon = {earned:false, redeemed:false};
+function hasCouponFlag(flag) {
+  try { return sessionCoupon[flag] || localStorage.getItem(couponKey+"."+flag)==="1"; }
+  catch { return sessionCoupon[flag]; }
+}
+function markCoupon(flag) {
+  sessionCoupon[flag]=true;
+  try { localStorage.setItem(couponKey+"."+flag,"1"); }
+  catch { /* The coupon remains available for this session. */ }
+}
+function showCoupon(back, confirmRedeem=false) {
+  if(!hasCouponFlag("earned"))return back();
+  const used=hasCouponFlag("redeemed");
+  const prompt=used ? "Ibu sudah menebus kupon ini." : confirmRedeem ?
+    "Ibu, sahkan selepas Izzul menerima 1 kon aiskrim." :
+    "Tunjuk kupon ini pada Ibu untuk tebus 1 kon aiskrim!";
+  show('<h2>🍦 '+(used?'Dah ditebus':'Kupon 1 Kon Aiskrim')+'</h2><p><b>Untuk Izzul</b></p><p>'+prompt+'</p>'+
+    (used?'':'<button class="o go" id="redeem">'+(confirmRedeem?'Ya, Izzul dah terima 🍦':'Tebus bersama Ibu')+'</button>')+
+    '<button class="o" id="couponBack">'+(confirmRedeem&&!used?'Belum lagi':'Kembali')+'</button>');
+  document.getElementById("couponBack").onclick=confirmRedeem&&!used?()=>showCoupon(back):back;
+  if(!used)document.getElementById("redeem").onclick=()=>{
+    if(confirmRedeem)markCoupon("redeemed");
+    showCoupon(back,!confirmRedeem);
+  };
+}
+function couponButton(back) {
+  if(!hasCouponFlag("earned"))return;
+  const button=document.createElement("button");
+  button.className="o"; button.textContent=hasCouponFlag("redeemed")?"🍦 Kupon dah ditebus":"🍦 Lihat Kupon 1 Kon Aiskrim";
+  button.onclick=()=>showCoupon(back); ov.querySelector(".card").appendChild(button);
+}
+function showFinish(finalScore) {
+  const title=finalScore>=900?"Saintis Agung 🏆":finalScore>=600?"Penyelidik Hebat 🥈":"Pelajar Rajin 🥉";
+  show('<h2>🎉 Tahniah, Izzul!</h2><p>Izzul dah selesaikan ketiga-tiga misi.</p><p>Markah akhir: <b>'+finalScore+'</b> · '+title+'</p><button class="o" id="b">Main Semula</button>');
+  b.onclick=()=>{score=0;start(0);};
+  couponButton(()=>showFinish(finalScore));
+}
+
 function next(){
   if(lvl<2){show('<h2>🌀 Level Selesai!</h2><p>Markah: '+score+'. Bersedia ke level seterusnya?</p><button class="o go" id="b">Level '+(lvl+2)+'</button>');b.onclick=()=>start(lvl+1)}
-  else{const g=score>=900?"Saintis Agung 🏆":score>=600?"Penyelidik Hebat 🥈":"Pelajar Rajin 🥉";show('<h2>🎉 Tamat — Tahniah!</h2><p>Markah akhir: <b>'+score+'</b></p><p>Gelaran: '+g+'</p><button class="o go" id="b">Main Semula</button>');score=0;b.onclick=()=>start(0)}
+  else {
+    const finalScore=score;
+    if(hasCouponFlag("earned"))showFinish(finalScore);
+    else {markCoupon("earned");showCoupon(()=>showFinish(finalScore));}
+  }
   paused=true;
 }
 let last=performance.now();
@@ -456,8 +499,12 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05
   R.render(S,C)}
 addEventListener("resize",()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()});
 build(0);
+function welcome(){
 show('<h2>🧪 Sains Quest 3D</h2><p>Jelajahi tiga dunia sains: <b>Fizik</b>, <b>Kimia</b> dan <b>Biologi</b>. Cari bilah kincir, botol ramuan dan kelip-kelip. Jawab soalan untuk menghidupkan setiap dunia.</p><p>Anda ada 3 nyawa setiap level.</p><button class="o go" id="b">Mula Mengembara</button>');
 b.onclick=hide;
+ couponButton(welcome);
+}
+welcome();
 requestAnimationFrame(loop);
 </script>
 </body>
