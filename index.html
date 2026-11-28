@@ -77,64 +77,46 @@ const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeig
 const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,200);
 S.add(new THREE.HemisphereLight(0xffffff,0x223355,1.1));const dl=new THREE.DirectionalLight(0xffffff,.7);dl.position.set(10,20,5);S.add(dl);
 const P = new THREE.Group();
-P.name = "Pemburu Neon";
+P.name = "Avatar Blok Klasik";
 S.add(P);
-const jacket = 0x5432a8, hair = 0x6529ae, skin = 0xf0ac88;
-const turquoise = 0x46ffe4, pink = 0xff5ab6, denim = 0x20213f;
+const avatar = new THREE.Group();
+P.add(avatar);
+const yellow = new THREE.MeshStandardMaterial({color: 0xffcf32});
+const blue = new THREE.MeshStandardMaterial({color: 0x1675e2});
+const green = new THREE.MeshStandardMaterial({color: 0x71ae42});
+const faceInk = new THREE.MeshBasicMaterial({color: 0x22201d});
 const unitBlock = new THREE.BoxGeometry(1, 1, 1);
-const stageMaterials = new Map();
-function block(parent, color, x, y, z, width, height, depth, tilt = 0) {
-  if (!stageMaterials.has(color)) {
-    const neon = color === turquoise || color === pink;
-    stageMaterials.set(color, new THREE.MeshStandardMaterial({
-      color, emissive: neon ? color : 0, emissiveIntensity: neon ? 0.55 : 0
-    }));
-  }
-  const mesh = new THREE.Mesh(unitBlock, stageMaterials.get(color));
+function block(parent, material, x, y, z, width, height, depth) {
+  const mesh = new THREE.Mesh(unitBlock, material);
   mesh.position.set(x, y, z);
   mesh.scale.set(width, height, depth);
-  mesh.rotation.z = tilt;
   parent.add(mesh);
   return mesh;
 }
-const dancer = new THREE.Group();
-P.add(dancer);
-block(dancer, jacket, 0, 1.24, 0, .79, .69, .45);
-block(dancer, denim, 0, .95, 0, .76, .13, .47);
-block(dancer, turquoise, 0, 1.27, -.23, .045, .57, .025);
-block(dancer, skin, 0, 1.94, 0, .67, .66, .57);
-block(dancer, hair, 0, 2.24, .01, .74, .21, .65);
-block(dancer, hair, 0, 2.08, .23, .7, .31, .19);
-block(dancer, hair, -.14, 2.16, -.29, .46, .18, .09, .21);
-block(dancer, pink, -.20, 2.19, -.342, .23, .034, .026, .21);
-// Side ponytail stays visible from the chase camera.
-block(dancer, hair, .29, 2.26, .28, .28, .36, .31, .43);
-block(dancer, turquoise, .39, 2.11, .32, .21, .08, .24, .32);
-block(dancer, hair, .46, 1.91, .34, .24, .39, .26, .28);
-block(dancer, pink, .52, 1.69, .33, .17, .18, .19, .24);
+block(avatar, blue, 0, 1.29, 0, .94, .86, .46);
+block(avatar, yellow, 0, 2.01, 0, .65, .58, .53);
+const eyeShape = new THREE.SphereGeometry(1, 10, 8);
 for (const side of [-1, 1]) {
-  block(dancer, denim, side*.15, 1.96, -.291, .075, .072, .025);
-  block(dancer, turquoise, side*.355, 1.95, 0, .085, .18, .17);
+  const eye = new THREE.Mesh(eyeShape, faceInk);
+  eye.position.set(side * .12, 2.07, -.268);
+  eye.scale.set(.030, .048, .012);
+  avatar.add(eye);
 }
-block(dancer, denim, -.26, 1.87, -.20, .035, .035, .26);
-block(dancer, denim, -.20, 1.86, -.315, .13, .042, .045);
-// Luminous lightning crest on the back of the stage jacket.
-block(dancer, turquoise, -.06, 1.34, .235, .09, .26, .035, -.55);
-block(dancer, pink, .025, 1.17, .236, .09, .23, .036, -.55);
+const smile = new THREE.QuadraticBezierCurve3(
+  new THREE.Vector3(-.14, 1.98, -.272),
+  new THREE.Vector3(0, 1.83, -.272),
+  new THREE.Vector3(.14, 1.98, -.272)
+);
+avatar.add(new THREE.Mesh(new THREE.TubeGeometry(smile, 12, .014, 6, false), faceInk));
 const limbs = [-1, 1].map(side => {
   const arm = new THREE.Group(), leg = new THREE.Group();
-  arm.position.set(side*.51, 1.51, 0);
-  leg.position.set(side*.21, .91, 0);
-  dancer.add(arm, leg);
-  block(arm, jacket, 0, -.16, 0, .25, .36, .34);
-  block(arm, side < 0 ? pink : turquoise, 0, -.30, 0, .26, .08, .35);
-  block(arm, skin, 0, -.44, 0, .21, .26, .25);
-  block(leg, denim, 0, -.31, 0, .31, .64, .35);
-  block(leg, jacket, 0, -.72, -.04, .33, .30, .43);
-  block(leg, turquoise, 0, -.86, -.05, .35, .08, .45);
+  arm.position.set(side * .70, 1.72, 0);
+  leg.position.set(side * .235, .86, 0);
+  avatar.add(arm, leg);
+  block(arm, yellow, 0, -.43, 0, .44, .86, .46);
+  block(leg, green, 0, -.43, 0, .455, .86, .46);
   return {side, arm, leg};
 });
-
 let W=null,orbs=[],portal=null,atoms=[],lvl=0,score=0,lives=3,got=0,paused=true,cool=0,yaw=0,portalOpen=false;
 const keys={};
 addEventListener("keydown",e=>keys[e.key.toLowerCase()]=1);addEventListener("keyup",e=>keys[e.key.toLowerCase()]=0);
@@ -196,7 +178,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05
       arm.rotation.x = side * stride * .48;
       leg.rotation.x = -side * stride * .44;
     }
-    dancer.position.y = Math.abs(stride) * .06;
+    avatar.position.y = Math.abs(stride) * .06;
     if(cool>0)cool-=dt;
     else for(const o of orbs)if(!o.userData.done&&o.position.distanceTo(P.position.clone().setY(1.6))<1.8){ask(o);break}
     if(portalOpen&&P.position.distanceTo(portal.position.clone().setY(0))<2.6){portalOpen=false;next()}
