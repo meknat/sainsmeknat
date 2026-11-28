@@ -1,0 +1,71 @@
+<!DOCTYPE html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#113f39"><title>Larian Tahun 1 · IZZ Academy</title><style>
+*{box-sizing:border-box}body{margin:0;background:#123c37;color:#173e35;font:700 16px Nunito,system-ui,sans-serif}main{position:relative;margin:auto;width:min(100%,680px);height:100vh;height:100dvh;min-height:450px;overflow:hidden;background:#a1e8df}canvas{width:100%;height:100%;display:block}header,.quiz,footer,.cover,.gates{position:absolute}header{inset:max(10px,env(safe-area-inset-top)) 12px auto;display:flex;align-items:center;gap:8px;z-index:3;pointer-events:none}header span,header button{background:#123b37;color:white;padding:8px 13px;border:0;border-radius:15px;font-weight:850}#coins{color:#ffe077;margin-left:auto}button{font:inherit;cursor:pointer;touch-action:manipulation}header button{font-size:18px;min-height:44px;pointer-events:auto}.quiz{top:calc(63px + env(safe-area-inset-top));left:4%;right:4%;text-align:center;background:#fffbea;border:2px solid #194a40;border-radius:22px;box-shadow:0 5px #2562544a;padding:9px 14px}.quiz small,.brand{letter-spacing:.11em;font-weight:900;color:#457368;font-size:12px}.quiz h2{font-size:clamp(18px,4.6vw,28px);line-height:1.2;margin:4px 0}.quiz strong{display:block;color:#314f66;font-size:clamp(22px,6vw,36px)}footer{bottom:max(12px,env(safe-area-inset-bottom));width:100%;padding:0 12px;text-align:center}#feedback{display:table;margin:0 auto 8px;color:white;background:#123b37;padding:6px 13px;border-radius:12px;font-size:14px}.row,.gates{display:flex;gap:8px}.row button,.cta{flex:1;min-height:54px;border:2px solid #143d38;border-radius:15px;background:#fff6d7;color:#173e36;box-shadow:0 4px #143d38;font-size:20px;font-weight:900}.row button:active,.cta:active{transform:translateY(2px)}.row button:nth-child(2),.cta{background:#ffce52}.cover{inset:0;background:#103b344a;display:grid;place-content:center;padding:18px;z-index:2}.sheet{background:#fff8df;border:3px solid #153f35;box-shadow:0 7px #153f35;border-radius:26px;padding:24px;text-align:center;max-width:400px}.sheet h1{line-height:1.02;font-size:clamp(36px,9vw,56px);letter-spacing:-.05em;margin:8px 0;color:#195c4f}.sheet p{font-weight:600;line-height:1.45}.cta{width:100%}.gates{top:47%;width:100%;padding:0 5%;gap:3%}.gates button{flex:1;min-width:0;height:clamp(54px,9vh,86px);background:#fffbed;color:#143c39;border:6px solid var(--c);border-radius:10px;box-shadow:0 8px #324e4a;font-size:clamp(24px,7vw,40px);font-weight:900}.gates button[aria-pressed=true]{outline:3px solid #182e39;transform:translateY(-4px)}[hidden]{display:none!important}button:focus-visible{outline:4px solid #df427c}@media(max-height:520px){main{min-height:350px}.quiz{top:48px;padding:3px}.quiz strong{font-size:20px}.row button{min-height:44px}.sheet{padding:12px}.gates{top:49%}}
+</style></head><body><main><canvas id="world" aria-hidden="true"></canvas><header><span id="round">IZZ Academy</span><span id="coins">🪙 0</span><button id="sound" aria-label="Matikan bunyi" aria-pressed="true">🔊</button></header>
+<section class="quiz" id="quiz" hidden><small id="topic"></small><h2 id="prompt"></h2><strong id="clue"></strong></section>
+<div class="gates" id="gates" hidden><button style="--c:#ef8477"></button><button style="--c:#68c5ef"></button><button style="--c:#a7d967"></button></div>
+<footer id="controls" hidden><p id="feedback" aria-live="polite"></p><div class="row"><button id="left" aria-label="Gerak kiri">◀</button><button id="jump">↑ Lompat</button><button id="right" aria-label="Gerak kanan">▶</button></div></footer>
+<div class="cover" id="cover"><section class="sheet"><span class="brand">IZZ ACADEMY</span><h1 id="title">Larian Tahun 1</h1><p id="intro">Bawa Izzul merentas kampung, kebun dan taman malam. Lompat palang, kemudian pilih pintu jawapan!</p><button class="cta" id="start">Jom main ▶</button></section></div></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), canvas=$("world"),ctx=canvas.getContext("2d"),doors=[...$("gates").children];
+const questions=[
+ ["Huruf apa di awal perkataan ini?","🍎 EPAL",["E","A","I"],0],
+ ["Padankan huruf besar dengan huruf kecil.","B",["d","p","b"],2],
+ ["Pilih suku kata pertama.","⚽ BOLA",["la","bo","ba"],1],
+ ["Berapa biji epal?","🍎 🍎 🍎",["2","3","4"],1],
+ ["Kira siput sahaja.","🐌 ⭐ 🐌",["2","3","1"],0],
+ ["Berapa semuanya?","2 + 3",["4","6","5"],2],
+ ["Cari huruf alif.","Alif",["ب","ا","ت"],1],
+ ["Pilih bacaan suku kata ini.","با",["bi","bu","ba"],2],
+ ["Cari suku kata “bu”.","bu",["بو","با","بي"],0]
+];
+const themes=[
+ ["Kampung Huruf","#88deef","#82c776","#bc8c69"],["Kebun Kira","#ffe2a1","#afcb5e","#b78c72"],["Taman Jawi","#3e497b","#417575","#686c92"]
+];
+let step=0,lane=1,visual=1,mode="home",progress=0,air=0,travel=0,score=0,bonus=false,clock=0,muted=false,audio,w,h,pause=0;
+function tone(notes){if(muted||!audio)return;notes.forEach((frequency,i)=>{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.11;o.frequency.value=frequency;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.10,t+.014);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.20)})}
+function unlock(){try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==="suspended")audio.resume().catch(()=>{});}catch{}}
+function tell(s){$("feedback").textContent=s}function balance(){$("coins").textContent="🪙 "+score}
+$("sound").onclick=()=>{muted=!muted;unlock();$("sound").textContent=muted?"🔇":"🔊";$("sound").setAttribute("aria-pressed",String(!muted));$("sound").setAttribute("aria-label",muted?"Hidupkan bunyi":"Matikan bunyi");tone([720])};
+function select(){doors.forEach((b,n)=>b.setAttribute("aria-pressed",String(n===lane)))}
+function begin(){mode="run";progress=0;air=0;bonus=false;lane=1;visual=1;const q=questions[step];$("round").textContent="Misi "+(step+1)+"/9";$("topic").textContent=themes[Math.floor(step/3)][0];$("prompt").textContent=q[0];$("clue").textContent=q[1];doors.forEach((b,n)=>b.textContent=q[2][n]);select();$("gates").hidden=true;$("jump").textContent="↑ Lompat";tell("Lompat bila palang dekat dengan Izzul.")}
+$("start").onclick=()=>{unlock();score=0;step=0;balance();$("cover").hidden=true;$("quiz").hidden=false;$("controls").hidden=false;begin();tone([480,660])};
+function move(d){if(mode!=="run"&&mode!=="choose")return;lane=Math.max(0,Math.min(2,lane+d));select();if(mode==="choose")tell("Pilihan Izzul: "+questions[step][2][lane])}
+function act(){if(mode==="choose"){answer(lane);return}if(mode==="run"&&air===0){air=.78;tone([370,510])}}
+function answer(n){if(mode!=="choose")return;lane=n;select();if(n!==questions[step][3]){tone([240]);tell("Cuba lagi. Lihat soalan di atas.");return}mode="win";pause=1.25;score+=3;balance();tell("Pandai, Izzul! +3 syiling");tone([523,659,784])}
+doors.forEach((b,n)=>b.onclick=()=>answer(n));$("left").onclick=()=>move(-1);$("right").onclick=()=>move(1);$("jump").onclick=act;
+addEventListener("keydown",e=>{if(!["run","choose"].includes(mode)||!["ArrowLeft","ArrowRight","Space"].includes(e.code))return;e.preventDefault();if(!e.repeat){if(e.code==="Space")act();else move(e.code==="ArrowLeft"?-1:1)}});
+function finish(){mode="end";$("quiz").hidden=$("controls").hidden=$("gates").hidden=true;$("cover").hidden=false;$("title").textContent="Syabas, Izzul!";$("intro").textContent="Izzul berjaya jawab 9 soalan dan kumpul "+score+" syiling dalam tiga dunia.";$("start").textContent="Main semula ↻";tone([523,659,784,1046])}
+function resize(){let r=canvas.getBoundingClientRect();w=r.width;h=r.height;let d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(resize).observe(canvas);resize();
+function rect(x,y,a,b,c){ctx.fillStyle=c;ctx.fillRect(x,y,a,b)}
+function circle(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
+function poly(points,c){ctx.fillStyle=c;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fill()}
+function draw(){
+ const i=Math.floor(step/3),t=themes[i],sky=h*.32,base=h*.80;
+ rect(0,0,w,h,t[1]);circle(w*.78,h*.22,w*.07,i===2?"#fff3bb":"#ffefac");
+ for(let n=0;n<8;n++)circle(w*n/6,sky+w*.07,w*(.13+.04*Math.sin(n)),i===2?"#496b80":"#73b894");
+ rect(0,sky,w,h-sky,t[2]);
+ function point(z,k){return [w/2+k*w*(.035+.53*z),sky+(base-sky)*z]}
+ function strip(a,b,k,l,c){poly([point(a,k),point(a,l),point(b,l),point(b,k)],c)}
+ strip(0,1.7,-1,1,"#e9d19d");strip(0,1.7,-.95,.95,t[3]);
+ for(let n=0;n<13;n++){const z=((n/13+travel*.18)%1.2)**1.5;
+ for(const k of [-.32,.32])strip(z,z+.014,k-.007,k+.007,"#fff3c8");
+ const side=n%2?1:-1,[x,y]=point(z,side*(1.15+.24*(n%3))),s=w*(.017+.09*z);
+ if(i===0&&n%4===1){rect(x-s*.65,y-s,s*1.3,s,"#ffe5ae");poly([[x-s*.85,y-s],[x,y-s*1.8],[x+s*.85,y-s]],"#bf644b");rect(x-s*.14,y-s*.55,s*.28,s*.55,"#725643")}
+ else{rect(x-s*.12,y-s*.65,s*.24,s*.68,"#795638");circle(x,y-s*.92,s*.61,i===2?"#547e8c":"#438857");circle(x-s*.17,y-s*1.05,s*.44,i===2?"#6289a0":"#64aa67");if(i)circle(x+s*.17,y-s,s*.12,i===1?"#ff8c59":"#fcdf93")}}
+ if(mode==="run"&&progress<.88){const z=Math.max(.025,(progress-.12)/.66),[x,y]=point(z,0),span=w*(.035+.53*z)*.9;
+ rect(x-span,y-13*z,2*span,11*z+1,"#ffe098");for(let j=0;j<7;j++)rect(x-span+j*2*span/7,y-13*z,span/8,11*z+1,"#c95f4e")}
+ const x=w/2+(visual-1)*w*.31,s=Math.min(w*.094,h*.065),y=base-Math.sin(air/.78*Math.PI)*s*1.65;
+ ctx.fillStyle="#28423a55";ctx.beginPath();ctx.ellipse(x,base,s*.7,s*.16,0,0,Math.PI*2);ctx.fill();
+ const walk=mode==="run"?Math.sin(clock*11)*s*.10:0;
+ rect(x-s*.43,y-s*.57+walk,s*.39,s*.56,"#293b62");rect(x+s*.05,y-s*.57-walk,s*.39,s*.56,"#334971");rect(x-s*.48,y-s*1.26,s*.96,s*.75,"#f4a634");rect(x-s*.62,y-s*1.19+walk,s*.20,s*.61,"#ba7850");rect(x+s*.42,y-s*1.19-walk,s*.20,s*.61,"#cf9164");
+ rect(x-s*.42,y-s*1.93,s*.84,s*.7,"#dcaa77");rect(x-s*.45,y-s*2,s*.9,s*.39,"#443735");rect(x-s*.31,y-s*1.21,s*.62,s*.54,"#008775");rect(x-s*.24,y-s*.92,s*.48,s*.18,"#52c6a3")
+}
+function update(dt){clock+=dt;visual+=(lane-visual)*Math.min(1,dt*13);
+ if(mode==="run"){progress+=dt/4.5;travel+=dt*.7;air=Math.max(0,air-dt);
+ if(!bonus&&progress>=.76&&progress<=.82&&Math.sin(air/.78*Math.PI)>.4){bonus=true;score++;balance();tell("Lompatan hebat! +1 syiling");tone([900])}
+ if(progress>=1){mode="choose";air=0;$("jump").textContent="✓ Pilih";$("gates").hidden=false;tell("Sentuh pintu jawapan atau guna ◀ ▶ dan Pilih.")}}
+ if(mode==="win"&&(pause-=dt)<=0){if(step===8)finish();else{step++;begin()}}}
+let last=performance.now();function frame(now){update(Math.min((now-last)/1000,.06));last=now;draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></body></html>
