@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sains Quest 3D</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark;--bg:#0b1020;--fg:#eaf2ff;--ac:#4fd1c5;--card:#16203a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);padding:10px 14px;display:flex;justify-content:space-between;gap:10px;pointer-events:none;font-size:14px;text-shadow:0 1px 3px #000}
+#hud b{color:var(--ac)}
+#mission{position:fixed;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 50px);font-size:13px;opacity:.9;pointer-events:none;text-shadow:0 1px 3px #000}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,8,20,.82);padding:16px}
+.card{background:var(--card);border-radius:16px;padding:22px;max-width:440px;width:100%;box-shadow:0 10px 40px #0008}
+.card h2{margin:0 0 8px;color:var(--ac)}
+.card p{line-height:1.5;margin:8px 0}
+button.o{display:block;width:100%;margin:8px 0;padding:12px;border:0;border-radius:10px;background:#24335c;color:var(--fg);font-size:15px;cursor:pointer;text-align:left}
+button.o:hover{background:#2f4380}
+button.go{background:var(--ac);color:#04221f;font-weight:700;text-align:center}
+#pad{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);left:0;right:0;display:flex;justify-content:space-between;padding:0 16px;pointer-events:none}
+#pad div{display:grid;grid-template-columns:repeat(2,64px);gap:8px;pointer-events:auto}
+#pad button{height:64px;border-radius:14px;border:0;background:#ffffff26;color:#fff;font-size:24px;touch-action:none;user-select:none}
+</style>
+</head>
+<body>
+<div id="hud"><span id="lv"></span><span>⭐ <b id="sc">0</b></span><span id="hp"></span></div>
+<div id="mission"></div>
+<div id="pad"><div><button data-k="ArrowLeft">⟲</button><button data-k="ArrowRight">⟳</button></div><div><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button></div></div>
+<div id="ov"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const LV=[
+{n:"Level 1: Makmal Fizik",m:"Misi: Kumpul 3 Kristal Tenaga dan jawab soalan Fizik. Kemudian masuki portal!",col:0x3b82f6,bg:0x0a1a3a,
+q:[["Apakah unit SI bagi daya?",["Joule","Newton","Watt"],1],["Apakah yang menyebabkan objek jatuh ke Bumi?",["Graviti","Magnetisme","Geseran"],0],["Bunyi tidak boleh merambat melalui…",["Air","Kayu","Vakum"],2]]},
+{n:"Level 2: Makmal Kimia",m:"Misi: Kumpul 3 Sampel Kimia dan jawab soalan Kimia. Cari portal!",col:0xa855f7,bg:0x1d0b33,
+q:[["Apakah formula kimia bagi air?",["H₂O","CO₂","NaCl"],0],["Gas manakah yang diperlukan untuk pembakaran?",["Nitrogen","Oksigen","Hidrogen"],1],["Larutan dengan pH 7 bersifat…",["Asid","Alkali","Neutral"],2]]},
+{n:"Level 3: Hutan Biologi",m:"Misi: Kumpul 3 Spora Hidup dan jawab soalan Biologi. Portal terakhir menanti!",col:0x22c55e,bg:0x07210f,
+q:[["Organel manakah menjana tenaga dalam sel?",["Mitokondrion","Nukleus","Vakuol"],0],["Proses tumbuhan menghasilkan makanan dipanggil…",["Respirasi","Fotosintesis","Pencernaan"],1],["Organ manakah mengepam darah ke seluruh badan?",["Paru-paru","Hati","Jantung"],2]]}
+];
+const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(R.domElement);
+const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,200);
+S.add(new THREE.HemisphereLight(0xffffff,0x223355,1.1));const dl=new THREE.DirectionalLight(0xffffff,.7);dl.position.set(10,20,5);S.add(dl);
+const P=new THREE.Group();
+const body=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,1.2,16),new THREE.MeshStandardMaterial({color:0xf8fafc}));body.position.y=.8;
+const head=new THREE.Mesh(new THREE.SphereGeometry(.45,16,16),new THREE.MeshStandardMaterial({color:0x4fd1c5}));head.position.y=1.8;
+const visor=new THREE.Mesh(new THREE.BoxGeometry(.5,.18,.2),new THREE.MeshBasicMaterial({color:0x111827}));visor.position.set(0,1.85,-.38);
+P.add(body,head,visor);S.add(P);
+let W=null,orbs=[],portal=null,atoms=[],lvl=0,score=0,lives=3,got=0,paused=true,cool=0,yaw=0,portalOpen=false;
+const keys={};
+addEventListener("keydown",e=>keys[e.key.toLowerCase()]=1);addEventListener("keyup",e=>keys[e.key.toLowerCase()]=0);
+document.querySelectorAll("#pad button").forEach(b=>{const k=b.dataset.k.toLowerCase();b.onpointerdown=e=>{e.preventDefault();keys[k]=1};["pointerup","pointerleave","pointercancel"].forEach(v=>b.addEventListener(v,()=>keys[k]=0))});
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function ring(r){const a=Math.random()*6.283,d=rnd(r[0],r[1]);return[Math.cos(a)*d,Math.sin(a)*d]}
+function build(i){
+  if(W)S.remove(W);W=new THREE.Group();S.add(W);const d=LV[i];
+  S.background=new THREE.Color(d.bg);S.fog=new THREE.Fog(d.bg,20,80);
+  const g=new THREE.Mesh(new THREE.CircleGeometry(48,48),new THREE.MeshStandardMaterial({color:d.col,roughness:.9}));g.rotation.x=-Math.PI/2;g.material.color.multiplyScalar(.35);W.add(g);
+  const gr=new THREE.GridHelper(96,32,0xffffff,0xffffff);gr.material.opacity=.12;gr.material.transparent=true;W.add(gr);
+  atoms=[];
+  for(let k=0;k<9;k++){const a=new THREE.Group(),m=new THREE.MeshStandardMaterial({color:d.col,emissive:d.col,emissiveIntensity:.5});
+    a.add(new THREE.Mesh(new THREE.SphereGeometry(.7,16,16),m));
+    for(let j=0;j<3;j++){const t=new THREE.Mesh(new THREE.TorusGeometry(1.6,.05,8,32),new THREE.MeshBasicMaterial({color:0xffffff}));t.rotation.set(j*1.05,j*.6,0);a.add(t)}
+    const[x,z]=ring([14,42]);a.position.set(x,3+Math.random()*3,z);W.add(a);atoms.push(a)}
+  for(let k=0;k<14;k++){const p=new THREE.Mesh(new THREE.CylinderGeometry(.6,.6,rnd(3,8),12),new THREE.MeshStandardMaterial({color:0x334155}));const[x,z]=ring([10,44]);p.position.set(x,p.geometry.parameters.height/2,z);W.add(p)}
+  orbs=[];
+  for(let k=0;k<3;k++){const o=new THREE.Mesh(new THREE.IcosahedronGeometry(.8,0),new THREE.MeshStandardMaterial({color:0xfde047,emissive:0xfacc15,emissiveIntensity:.9}));
+    const[x,z]=ring([8,32]);o.position.set(x,1.6,z);o.userData={q:d.q[k],done:false};W.add(o);orbs.push(o)}
+  portal=new THREE.Mesh(new THREE.TorusGeometry(2,.3,16,40),new THREE.MeshBasicMaterial({color:0x4fd1c5}));
+  const[px,pz]=ring([30,40]);portal.position.set(px,2.4,pz);portal.visible=false;W.add(portal);
+  P.position.set(0,0,0);yaw=0;got=0;lives=3;portalOpen=false;cool=0;hud();
+}
+function hud(){const d=LV[lvl];lv.textContent=d.n;sc.textContent=score;hp.textContent="❤️".repeat(lives)+"🖤".repeat(3-lives);
+  mission.textContent=d.m+" ("+got+"/3)"+(portalOpen?" | Portal: "+Math.round(P.position.distanceTo(portal.position))+"m":"")}
+const ov=document.getElementById("ov");
+function show(h){ov.innerHTML='<div class="card">'+h+'</div>';ov.style.display="flex";paused=true}
+function hide(){ov.style.display="none";paused=false}
+function start(i){lvl=i;build(i);show('<h2>'+LV[i].n+'</h2><p>'+LV[i].m+'</p><p>Kawalan: W/A/S/D atau anak panah (atau butang skrin). Sentuh bebola kuning untuk soalan.</p><button class="o go" id="b">Mula</button>');b.onclick=hide}
+function ask(o){
+  const[q,opts,ans]=o.userData.q;
+  show('<h2>🔬 Soalan Sains</h2><p>'+q+'</p>'+opts.map((t,i)=>'<button class="o" data-i="'+i+'">'+t+'</button>').join(''));
+  ov.querySelectorAll(".o").forEach(btn=>btn.onclick=()=>{
+    if(+btn.dataset.i===ans){o.userData.done=true;o.visible=false;got++;score+=100;
+      if(got===3){portalOpen=true;portal.visible=true;show('<h2>✅ Betul!</h2><p>Semua misi selesai. Portal telah dibuka — cari cincin hijau kebiruan!</p><button class="o go" id="b">Teruskan</button>')}
+      else show('<h2>✅ Betul! +100</h2><p>Teruskan kutip bahan seterusnya.</p><button class="o go" id="b">Teruskan</button>');
+    }else{lives--;
+      if(lives<=0){score=Math.max(0,score-50);show('<h2>💥 Tenaga Habis</h2><p>Anda kehabisan nyawa. Cuba level ini semula!</p><button class="o go" id="b">Ulang Level</button>');hud();b.onclick=()=>start(lvl);return}
+      show('<h2>❌ Salah</h2><p>Jawapan betul: <b>'+opts[ans]+'</b>. Cuba lagi bebola itu.</p><button class="o go" id="b">Teruskan</button>');
+      const f=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));P.position.addScaledVector(f,3)}
+    cool=1.2;hud();document.getElementById("b").onclick=hide});
+}
+function next(){
+  if(lvl<2){show('<h2>🌀 Level Selesai!</h2><p>Markah: '+score+'. Bersedia ke level seterusnya?</p><button class="o go" id="b">Level '+(lvl+2)+'</button>');b.onclick=()=>start(lvl+1)}
+  else{const g=score>=900?"Saintis Agung 🏆":score>=600?"Penyelidik Hebat 🥈":"Pelajar Rajin 🥉";show('<h2>🎉 Tamat — Tahniah!</h2><p>Markah akhir: <b>'+score+'</b></p><p>Gelaran: '+g+'</p><button class="o go" id="b">Main Semula</button>');score=0;b.onclick=()=>start(0)}
+  paused=true;
+}
+let last=performance.now();
+function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05);last=t;
+  if(!paused){
+    const turn=((keys.arrowleft||keys.a)?1:0)-((keys.arrowright||keys.d)?1:0);yaw+=turn*2.2*dt;
+    const mv=((keys.arrowup||keys.w)?1:0)-((keys.arrowdown||keys.s)?1:0);
+    P.position.x-=Math.sin(yaw)*mv*7*dt;P.position.z-=Math.cos(yaw)*mv*7*dt;
+    const r=Math.hypot(P.position.x,P.position.z);if(r>46)P.position.multiplyScalar(46/r);
+    P.rotation.y=yaw;
+    if(cool>0)cool-=dt;
+    else for(const o of orbs)if(!o.userData.done&&o.position.distanceTo(P.position.clone().setY(1.6))<1.8){ask(o);break}
+    if(portalOpen&&P.position.distanceTo(portal.position.clone().setY(0))<2.6){portalOpen=false;next()}
+    hud();
+  }
+  orbs.forEach((o,i)=>{o.rotation.y+=dt*2;o.position.y=1.6+Math.sin(t/400+i)*.3});
+  atoms.forEach(a=>{a.rotation.y+=dt*.8;a.rotation.x+=dt*.4});
+  if(portal)portal.rotation.z+=dt*2;
+  const cx=P.position.x+Math.sin(yaw)*7,cz=P.position.z+Math.cos(yaw)*7;
+  C.position.lerp(new THREE.Vector3(cx,4.5,cz),.15);C.lookAt(P.position.x,1.5,P.position.z);
+  R.render(S,C)}
+addEventListener("resize",()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()});
+build(0);
+show('<h2>🧪 Sains Quest 3D</h2><p>Jelajahi tiga dunia sains: <b>Fizik</b>, <b>Kimia</b> dan <b>Biologi</b>. Kutip bebola tenaga, jawab soalan, dan masuki portal untuk naik level.</p><p>Anda ada 3 nyawa setiap level.</p><button class="o go" id="b">Mula Mengembara</button>');
+b.onclick=hide;
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
