@@ -66,11 +66,11 @@ button.go{background:var(--ac);color:#04221f;font-weight:700;text-align:center}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const LV=[
-{n:"Level 1: Makmal Fizik",m:"Misi: Kumpul 3 Kristal Tenaga dan jawab soalan Fizik. Kemudian masuki portal!",col:0x3b82f6,bg:0x0a1a3a,
+{n:"Level 1: Air Terjun Fizik",m:"Misi: Kumpul 3 Kristal Tenaga dan jawab soalan Fizik. Kemudian masuki portal!",col:0x74a38b,bg:0x9ed9dc,
 q:[["Apakah unit SI bagi daya?",["Joule","Newton","Watt"],1],["Apakah yang menyebabkan objek jatuh ke Bumi?",["Graviti","Magnetisme","Geseran"],0],["Bunyi tidak boleh merambat melalui…",["Air","Kayu","Vakum"],2]]},
-{n:"Level 2: Makmal Kimia",m:"Misi: Kumpul 3 Sampel Kimia dan jawab soalan Kimia. Cari portal!",col:0xa855f7,bg:0x1d0b33,
+{n:"Level 2: Gurun Kimia",m:"Misi: Kumpul 3 Sampel Kimia dan jawab soalan Kimia. Cari portal!",col:0xecc585,bg:0xf5ce9f,
 q:[["Apakah formula kimia bagi air?",["H₂O","CO₂","NaCl"],0],["Gas manakah yang diperlukan untuk pembakaran?",["Nitrogen","Oksigen","Hidrogen"],1],["Larutan dengan pH 7 bersifat…",["Asid","Alkali","Neutral"],2]]},
-{n:"Level 3: Hutan Biologi",m:"Misi: Kumpul 3 Spora Hidup dan jawab soalan Biologi. Portal terakhir menanti!",col:0x22c55e,bg:0x07210f,
+{n:"Level 3: Hutan Cahaya Biologi",m:"Misi: Kumpul 3 Spora Hidup dan jawab soalan Biologi. Portal terakhir menanti!",col:0x325758,bg:0x24324e,
 q:[["Organel manakah menjana tenaga dalam sel?",["Mitokondrion","Nukleus","Vakuol"],0],["Proses tumbuhan menghasilkan makanan dipanggil…",["Respirasi","Fotosintesis","Pencernaan"],1],["Organ manakah mengepam darah ke seluruh badan?",["Paru-paru","Hati","Jantung"],2]]}
 ];
 const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(R.domElement);
@@ -138,23 +138,101 @@ const limbs = [-1, 1].map(side => {
   block(leg, green, 0, -.43, 0, .455, .86, .46);
   return {side, arm, leg};
 });
-let W=null,orbs=[],portal=null,atoms=[],lvl=0,score=0,lives=3,got=0,paused=true,cool=0,yaw=0,portalOpen=false;
+let W=null,orbs=[],portal=null,biome=null,lvl=0,score=0,lives=3,got=0,paused=true,cool=0,yaw=0,portalOpen=false;
 const keys={};
 addEventListener("keydown",e=>keys[e.key.toLowerCase()]=1);addEventListener("keyup",e=>keys[e.key.toLowerCase()]=0);
 document.querySelectorAll("#pad button").forEach(b=>{const k=b.dataset.k.toLowerCase();b.onpointerdown=e=>{e.preventDefault();keys[k]=1};["pointerup","pointerleave","pointercancel"].forEach(v=>b.addEventListener(v,()=>keys[k]=0))});
 const rnd=(a,b)=>a+Math.random()*(b-a);
 function ring(r){const a=Math.random()*6.283,d=rnd(r[0],r[1]);return[Math.cos(a)*d,Math.sin(a)*d]}
+// Each biome is built once. Repeated silhouettes share instanced draw calls.
+const biomeCache = [];
+const sceneryShapes = {
+  block: new THREE.BoxGeometry(1,1,1),
+  rock: new THREE.IcosahedronGeometry(1,0),
+  round: new THREE.SphereGeometry(1,10,7),
+  cone: new THREE.ConeGeometry(1,1,8),
+  trunk: new THREE.CylinderGeometry(.8,1,1,7)
+};
+const scenerySurface = new THREE.MeshStandardMaterial({flatShading:true,roughness:.95});
+const sceneryGlow = new THREE.MeshBasicMaterial();
+function makeBiome(level) {
+  const scene = new THREE.Group(), batches = new Map();
+  const pose = new THREE.Object3D();
+  function part(shape,color,x,y,z,w,h,d,angle=0,glow=false) {
+    const key = shape + (glow ? "-light" : "");
+    if (!batches.has(key)) batches.set(key,{shape,glow,items:[]});
+    pose.position.set(x,y,z); pose.scale.set(w,h,d); pose.rotation.set(0,angle,0);
+    pose.updateMatrix();
+    batches.get(key).items.push([pose.matrix.clone(),new THREE.Color(color)]);
+  }
+  const moving = [];
+  // Keep tall scenery outside the playable radius, with the main landmark ahead at spawn.
+  for (let k=0;k<36;k++) {
+    const angle=k*Math.PI/18, radius=54+3*Math.sin(k*2.3);
+    const x=radius*Math.sin(angle), z=-radius*Math.cos(angle);
+    const size=1+.25*Math.cos(k*1.7);
+    if (level===0) {
+      const cliff=8+5*size+3*Math.cos(angle*3);
+      part("rock",k%2?0x548579:0x486a78,x,2,z,10,cliff,9,angle);
+      part("round",0x65a778,x,cliff*.84,z,7,2,6,angle);
+    } else if (level===1) {
+      part("round",k%2?0xe5a351:0xf0bd71,x,0,z,14,5*size,9,angle);
+      if(k%4===0) {
+        part("trunk",0xca7446,x,5,z-2,6,10,5,angle);
+        part("trunk",0xe69658,x,10,z-2,5.3,2,4.6,angle);
+      }
+      if(k%3===1) {
+        part("trunk",0x39866b,x*.93,3,z*.93,.67,6,.67);
+        part("block",0x498e66,x*.93+1,3,z*.93,1.6,.65,.65);
+        part("trunk",0x498e66,x*.93+1.6,3.8,z*.93,.4,2,.4);
+      }
+    } else {
+      part("trunk",0x544060,x,5,z,1.5,10,1.6,angle);
+      part("rock",k%2?0x296863:0x37596c,x,11*size,z,7,6,7,angle);
+      part("rock",0x358077,x-3,9*size,z+2,4,4,4);
+      const mx=x*.94, mz=z*.94;
+      part("trunk",0xb7a5ca,mx,1.6,mz,.5,3.2,.5);
+      part("round",k%2?0xfb77c4:0x8edcff,mx,3.3,mz,2.7,1.2,2.7,0,true);
+    }
+  }
+  if(level===0) {
+    part("block",0x516e72,0,8,-52,29,18,8);
+    part("round",0x77b88b,0,17,-52,16,2,6);
+    part("round",0x32b3c5,0,.015,-41,13,.08,9);
+    for(let k=0;k<10;k++) {
+      const x=k-4.5;
+      part("block",k%2?0x65dded:0x46c5df,x,8.55,-47.7,1.02,17,1,0,true);
+      part("round",0xe7ffff,x*1.2,.6,-46.6,1.6,.8,1.6,0,true);
+      const streak=new THREE.Mesh(sceneryShapes.block,sceneryGlow);
+      streak.scale.set(.13,1.8,.12);streak.position.set(x,1,-47.05);
+      moving.push(streak);scene.add(streak);
+    }
+  } else if(level===1) {
+    part("round",0xffe59b,-18,22,-64,6,6,6,0,true);
+    for(let k=0;k<28;k++) {
+      const a=k*2.4,r=8+k%9*4;
+      part("round",0xe2a758,r*Math.sin(a),.02,r*Math.cos(a),2.4,.035,.22,a);
+    }
+  } else {
+    for(let k=0;k<55;k++) {
+      const a=k*2.4,r=12+k%12*2.5;
+      part("round",k%2?0x93ffce:0x97cdff,r*Math.sin(a),2.5+k%6,r*Math.cos(a),.075,.075,.075,0,true);
+    }
+  }
+  for(const {shape,glow,items} of batches.values()) {
+    const mesh=new THREE.InstancedMesh(sceneryShapes[shape],glow?sceneryGlow:scenerySurface,items.length);
+    items.forEach(([matrix,color],index)=>{mesh.setMatrixAt(index,matrix);mesh.setColorAt(index,color);});
+    scene.add(mesh);
+  }
+  scene.userData.waterStreaks=moving;
+  return scene;
+}
 function build(i){
   if(W)S.remove(W);W=new THREE.Group();S.add(W);const d=LV[i];
-  S.background=new THREE.Color(d.bg);S.fog=new THREE.Fog(d.bg,20,80);
-  const g=new THREE.Mesh(new THREE.CircleGeometry(48,48),new THREE.MeshStandardMaterial({color:d.col,roughness:.9}));g.rotation.x=-Math.PI/2;g.material.color.multiplyScalar(.35);W.add(g);
-  const gr=new THREE.GridHelper(96,32,0xffffff,0xffffff);gr.material.opacity=.12;gr.material.transparent=true;W.add(gr);
-  atoms=[];
-  for(let k=0;k<9;k++){const a=new THREE.Group(),m=new THREE.MeshStandardMaterial({color:d.col,emissive:d.col,emissiveIntensity:.5});
-    a.add(new THREE.Mesh(new THREE.SphereGeometry(.7,16,16),m));
-    for(let j=0;j<3;j++){const t=new THREE.Mesh(new THREE.TorusGeometry(1.6,.05,8,32),new THREE.MeshBasicMaterial({color:0xffffff}));t.rotation.set(j*1.05,j*.6,0);a.add(t)}
-    const[x,z]=ring([14,42]);a.position.set(x,3+Math.random()*3,z);W.add(a);atoms.push(a)}
-  for(let k=0;k<14;k++){const p=new THREE.Mesh(new THREE.CylinderGeometry(.6,.6,rnd(3,8),12),new THREE.MeshStandardMaterial({color:0x334155}));const[x,z]=ring([10,44]);p.position.set(x,p.geometry.parameters.height/2,z);W.add(p)}
+  S.background=new THREE.Color(d.bg);S.fog=new THREE.Fog(d.bg,34,115);
+  const g=new THREE.Mesh(new THREE.CircleGeometry(48,48),new THREE.MeshStandardMaterial({color:d.col,roughness:.9}));g.rotation.x=-Math.PI/2;W.add(g);
+  biome=biomeCache[i] || (biomeCache[i]=makeBiome(i));
+  W.add(biome);
   orbs=[];
   for(let k=0;k<3;k++){const o=new THREE.Mesh(new THREE.IcosahedronGeometry(.8,0),new THREE.MeshStandardMaterial({color:0xfde047,emissive:0xfacc15,emissiveIntensity:.9}));
     const[x,z]=ring([8,32]);o.position.set(x,1.6,z);o.userData={q:d.q[k],done:false};W.add(o);orbs.push(o)}
@@ -206,7 +284,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05
     hud();
   }
   orbs.forEach((o,i)=>{o.rotation.y+=dt*2;o.position.y=1.6+Math.sin(t/400+i)*.3});
-  atoms.forEach(a=>{a.rotation.y+=dt*.8;a.rotation.x+=dt*.4});
+  biome.userData.waterStreaks.forEach((streak,k)=>{streak.position.y=16-(t*.009+k*3.7)%15;});
   if(portal)portal.rotation.z+=dt*2;
   const cx=P.position.x+Math.sin(yaw)*7,cz=P.position.z+Math.cos(yaw)*7;
   C.position.lerp(new THREE.Vector3(cx,4.5,cz),.15);C.lookAt(P.position.x,1.5,P.position.z);
@@ -219,4 +297,5 @@ requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+
 
