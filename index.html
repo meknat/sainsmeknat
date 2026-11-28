@@ -76,11 +76,65 @@ q:[["Organel manakah menjana tenaga dalam sel?",["Mitokondrion","Nukleus","Vakuo
 const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(R.domElement);
 const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,200);
 S.add(new THREE.HemisphereLight(0xffffff,0x223355,1.1));const dl=new THREE.DirectionalLight(0xffffff,.7);dl.position.set(10,20,5);S.add(dl);
-const P=new THREE.Group();
-const body=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,1.2,16),new THREE.MeshStandardMaterial({color:0xf8fafc}));body.position.y=.8;
-const head=new THREE.Mesh(new THREE.SphereGeometry(.45,16,16),new THREE.MeshStandardMaterial({color:0x4fd1c5}));head.position.y=1.8;
-const visor=new THREE.Mesh(new THREE.BoxGeometry(.5,.18,.2),new THREE.MeshBasicMaterial({color:0x111827}));visor.position.set(0,1.85,-.38);
-P.add(body,head,visor);S.add(P);
+const P = new THREE.Group();
+P.name = "Pemburu Neon";
+S.add(P);
+const jacket = 0x5432a8, hair = 0x6529ae, skin = 0xf0ac88;
+const turquoise = 0x46ffe4, pink = 0xff5ab6, denim = 0x20213f;
+const unitBlock = new THREE.BoxGeometry(1, 1, 1);
+const stageMaterials = new Map();
+function block(parent, color, x, y, z, width, height, depth, tilt = 0) {
+  if (!stageMaterials.has(color)) {
+    const neon = color === turquoise || color === pink;
+    stageMaterials.set(color, new THREE.MeshStandardMaterial({
+      color, emissive: neon ? color : 0, emissiveIntensity: neon ? 0.55 : 0
+    }));
+  }
+  const mesh = new THREE.Mesh(unitBlock, stageMaterials.get(color));
+  mesh.position.set(x, y, z);
+  mesh.scale.set(width, height, depth);
+  mesh.rotation.z = tilt;
+  parent.add(mesh);
+  return mesh;
+}
+const dancer = new THREE.Group();
+P.add(dancer);
+block(dancer, jacket, 0, 1.24, 0, .79, .69, .45);
+block(dancer, denim, 0, .95, 0, .76, .13, .47);
+block(dancer, turquoise, 0, 1.27, -.23, .045, .57, .025);
+block(dancer, skin, 0, 1.94, 0, .67, .66, .57);
+block(dancer, hair, 0, 2.24, .01, .74, .21, .65);
+block(dancer, hair, 0, 2.08, .23, .7, .31, .19);
+block(dancer, hair, -.14, 2.16, -.29, .46, .18, .09, .21);
+block(dancer, pink, -.20, 2.19, -.342, .23, .034, .026, .21);
+// Side ponytail stays visible from the chase camera.
+block(dancer, hair, .29, 2.26, .28, .28, .36, .31, .43);
+block(dancer, turquoise, .39, 2.11, .32, .21, .08, .24, .32);
+block(dancer, hair, .46, 1.91, .34, .24, .39, .26, .28);
+block(dancer, pink, .52, 1.69, .33, .17, .18, .19, .24);
+for (const side of [-1, 1]) {
+  block(dancer, denim, side*.15, 1.96, -.291, .075, .072, .025);
+  block(dancer, turquoise, side*.355, 1.95, 0, .085, .18, .17);
+}
+block(dancer, denim, -.26, 1.87, -.20, .035, .035, .26);
+block(dancer, denim, -.20, 1.86, -.315, .13, .042, .045);
+// Luminous lightning crest on the back of the stage jacket.
+block(dancer, turquoise, -.06, 1.34, .235, .09, .26, .035, -.55);
+block(dancer, pink, .025, 1.17, .236, .09, .23, .036, -.55);
+const limbs = [-1, 1].map(side => {
+  const arm = new THREE.Group(), leg = new THREE.Group();
+  arm.position.set(side*.51, 1.51, 0);
+  leg.position.set(side*.21, .91, 0);
+  dancer.add(arm, leg);
+  block(arm, jacket, 0, -.16, 0, .25, .36, .34);
+  block(arm, side < 0 ? pink : turquoise, 0, -.30, 0, .26, .08, .35);
+  block(arm, skin, 0, -.44, 0, .21, .26, .25);
+  block(leg, denim, 0, -.31, 0, .31, .64, .35);
+  block(leg, jacket, 0, -.72, -.04, .33, .30, .43);
+  block(leg, turquoise, 0, -.86, -.05, .35, .08, .45);
+  return {side, arm, leg};
+});
+
 let W=null,orbs=[],portal=null,atoms=[],lvl=0,score=0,lives=3,got=0,paused=true,cool=0,yaw=0,portalOpen=false;
 const keys={};
 addEventListener("keydown",e=>keys[e.key.toLowerCase()]=1);addEventListener("keyup",e=>keys[e.key.toLowerCase()]=0);
@@ -137,6 +191,12 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05
     P.position.x-=Math.sin(yaw)*mv*7*dt;P.position.z-=Math.cos(yaw)*mv*7*dt;
     const r=Math.hypot(P.position.x,P.position.z);if(r>46)P.position.multiplyScalar(46/r);
     P.rotation.y=yaw;
+    const stride = mv * Math.sin(t / 110);
+    for (const {side, arm, leg} of limbs) {
+      arm.rotation.x = side * stride * .48;
+      leg.rotation.x = -side * stride * .44;
+    }
+    dancer.position.y = Math.abs(stride) * .06;
     if(cool>0)cool-=dt;
     else for(const o of orbs)if(!o.userData.done&&o.position.distanceTo(P.position.clone().setY(1.6))<1.8){ask(o);break}
     if(portalOpen&&P.position.distanceTo(portal.position.clone().setY(0))<2.6){portalOpen=false;next()}
@@ -156,3 +216,4 @@ requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+
