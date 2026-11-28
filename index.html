@@ -77,10 +77,31 @@ const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeig
 const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,200);
 S.add(new THREE.HemisphereLight(0xffffff,0x223355,1.1));const dl=new THREE.DirectionalLight(0xffffff,.7);dl.position.set(10,20,5);S.add(dl);
 const P = new THREE.Group();
-P.name = "Avatar Blok Klasik";
+P.name = "Izzul";
 S.add(P);
 const avatar = new THREE.Group();
 P.add(avatar);
+function makePlayerLabel(name) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 80;
+  const ctx = canvas.getContext("2d");
+  ctx.font = "bold 52px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 10;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#10182d";
+  ctx.strokeText(name, 128, 40);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(name, 128, 40);
+  const texture = new THREE.CanvasTexture(canvas);
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false }));
+  label.position.set(0, 2.66, 0);
+  label.scale.set(1.8, .5625, 1);
+  return label;
+}
+P.add(makePlayerLabel(P.name));
 const yellow = new THREE.MeshStandardMaterial({color: 0xffcf32});
 const blue = new THREE.MeshStandardMaterial({color: 0x1675e2});
 const green = new THREE.MeshStandardMaterial({color: 0x71ae42});
