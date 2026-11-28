@@ -22,6 +22,8 @@ button.o{display:block;width:100%;margin:8px 0;padding:12px;border:0;border-radi
 button.o:hover{background:#2f4380}
 button.go{background:var(--ac);color:#04221f;font-weight:700;text-align:center}
 #pad{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);left:0;right:0;display:flex;justify-content:space-between;padding:0 16px;pointer-events:none}
+#pad #jump {position:absolute;bottom:calc(100% + 8px);right:max(16px,env(safe-area-inset-right));width:auto;height:auto;min-height:52px;padding:8px 18px;pointer-events:auto;background:#206663;border:2px solid #82f5dd;color:white;font:700 18px/1.2 system-ui}
+#pad #jump:active {background:#33877c}
 #pad div{display:grid;grid-template-columns:repeat(2,64px);gap:8px;pointer-events:auto}
 #pad button{height:64px;border-radius:14px;border:0;background:#ffffff26;color:#fff;font-size:24px;touch-action:none;user-select:none}
 
@@ -61,7 +63,7 @@ button.go{background:var(--ac);color:#04221f;font-weight:700;text-align:center}
 <body>
 <div id="hud"><span id="lv"></span><span>⭐ <b id="sc">0</b></span><span id="hp"></span></div>
 <div id="mission"></div>
-<div id="pad"><div><button data-k="ArrowLeft">⟲</button><button data-k="ArrowRight">⟳</button></div><div><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button></div></div>
+<div id="pad"><button type="button" id="jump">↑ Lompat</button><div><button data-k="ArrowLeft">⟲</button><button data-k="ArrowRight">⟳</button></div><div><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button></div></div>
 <div id="ov"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -140,8 +142,26 @@ const limbs = [-1, 1].map(side => {
 });
 let W=null,orbs=[],portal=null,biome=null,lvl=0,score=0,lives=3,got=0,paused=true,cool=0,yaw=0,portalOpen=false;
 const keys={};
+let jumpSpeed = 0;
+function jump() {
+  if (!paused && !reward && jumpSpeed === 0 && P.position.y === 0) jumpSpeed = 8;
+}
+function updateJump(dt) {
+  if (!jumpSpeed && !P.position.y) return;
+  P.position.y = Math.max(0, P.position.y + jumpSpeed * dt - 10 * dt * dt);
+  jumpSpeed = P.position.y > 0 ? jumpSpeed - 20 * dt : 0;
+}
+const jumpButton = document.getElementById("jump");
+jumpButton.addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
+jumpButton.addEventListener("click", e => { if (e.detail === 0) jump(); });
+addEventListener("keydown", e => {
+  if (e.code === "Space" && !paused) {
+    e.preventDefault();
+    if (!e.repeat) jump();
+  }
+});
 addEventListener("keydown",e=>keys[e.key.toLowerCase()]=1);addEventListener("keyup",e=>keys[e.key.toLowerCase()]=0);
-document.querySelectorAll("#pad button").forEach(b=>{const k=b.dataset.k.toLowerCase();b.onpointerdown=e=>{e.preventDefault();keys[k]=1};["pointerup","pointerleave","pointercancel"].forEach(v=>b.addEventListener(v,()=>keys[k]=0))});
+document.querySelectorAll("#pad button[data-k]").forEach(b=>{const k=b.dataset.k.toLowerCase();b.onpointerdown=e=>{e.preventDefault();keys[k]=1};["pointerup","pointerleave","pointercancel"].forEach(v=>b.addEventListener(v,()=>keys[k]=0))});
 const rnd=(a,b)=>a+Math.random()*(b-a);
 function ring(r){const a=Math.random()*6.283,d=rnd(r[0],r[1]);return[Math.cos(a)*d,Math.sin(a)*d]}
 // Each biome is built once. Repeated silhouettes share instanced draw calls.
@@ -368,14 +388,14 @@ function build(i){
   portal=new THREE.Mesh(new THREE.TorusGeometry(2,.3,16,40),new THREE.MeshBasicMaterial({color:0x4fd1c5}));
   portal.position.copy(station.position);portal.position.x+=5;portal.position.y=2.4;
   portal.visible=false;W.add(portal);
-  P.position.set(0,0,0);yaw=0;got=0;lives=3;portalOpen=false;cool=0;hud();
+  jumpSpeed=0;P.position.set(0,0,0);yaw=0;got=0;lives=3;portalOpen=false;cool=0;hud();
 }
 function hud(){const d=LV[lvl];lv.textContent=d.n;sc.textContent=score;hp.textContent="❤️".repeat(lives)+"🖤".repeat(3-lives);
   mission.textContent=d.m+" ("+got+"/3)"+(portalOpen?" | Portal: "+Math.round(P.position.distanceTo(portal.position))+"m":"")}
 const ov=document.getElementById("ov");
 function show(h){ov.innerHTML='<div class="card">'+h+'</div>';ov.style.display="flex";paused=true}
 function hide(){ov.style.display="none";paused=false;if(pendingReward){beginReward(pendingReward);pendingReward=null;}}
-function start(i){lvl=i;build(i);show('<h2>'+LV[i].n+'</h2><p>'+LV[i].m+'</p><p>Kawalan: W/A/S/D atau anak panah (atau butang skrin). Dekati '+itemNames[i]+' untuk buka soalan.</p><button class="o go" id="b">Mula</button>');b.onclick=hide}
+function start(i){lvl=i;build(i);show('<h2>'+LV[i].n+'</h2><p>'+LV[i].m+'</p><p>Gunakan butang arah untuk bergerak dan Lompat atau kekunci Space untuk melompat. Dekati '+itemNames[i]+' untuk buka soalan.</p><button class="o go" id="b">Mula</button>');b.onclick=hide}
 function ask(o){
   const[q,opts,ans]=o.userData.q;
   show('<h2>🔬 Soalan Sains</h2><p>'+q+'</p>'+opts.map((t,i)=>'<button class="o" data-i="'+i+'">'+t+'</button>').join(''));
@@ -405,12 +425,13 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05
     const turn=((keys.arrowleft||keys.a)?1:0)-((keys.arrowright||keys.d)?1:0);yaw+=turn*2.2*dt;
     const mv=((keys.arrowup||keys.w)?1:0)-((keys.arrowdown||keys.s)?1:0);
     P.position.x-=Math.sin(yaw)*mv*7*dt;P.position.z-=Math.cos(yaw)*mv*7*dt;
-    const r=Math.hypot(P.position.x,P.position.z);if(r>46)P.position.multiplyScalar(46/r);
+    const r=Math.hypot(P.position.x,P.position.z);if(r>46){P.position.x*=46/r;P.position.z*=46/r;}
+    updateJump(dt);
     P.rotation.y=yaw;
     const stride = mv * Math.sin(t / 110);
     for (const {side, arm, leg} of limbs) {
-      arm.rotation.x = side * stride * .48;
-      leg.rotation.x = -side * stride * .44;
+      arm.rotation.x = side * stride * .48 - Math.min(P.position.y,1)*.65;
+      leg.rotation.x = -side * stride * .44 + side*Math.min(P.position.y,1)*.24;
     }
     avatar.position.y = Math.abs(stride) * .06;
     if(cool>0)cool-=dt;
@@ -422,7 +443,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05
   biome.userData.waterStreaks.forEach((streak,k)=>{streak.position.y=16-(t*.009+k*3.7)%15;});
   if(portal)portal.rotation.z+=dt*2;
   const cx=P.position.x+Math.sin(yaw)*7,cz=P.position.z+Math.cos(yaw)*7;
-  cameraTarget.copy(P.position);cameraTarget.y+=1.5;
+  cameraTarget.copy(P.position);cameraTarget.y=1.5+P.position.y*.3;
   cameraEye.set(cx,4.5,cz);
   if(reward && lvl<2){
     cameraTarget.copy(station.position);cameraTarget.y+=2;
