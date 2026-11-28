@@ -27,11 +27,29 @@ button.go{background:var(--ac);color:#04221f;font-weight:700;text-align:center}
 
 @media (pointer: coarse), (max-width: 700px) {
   #pad {
-    --control-size: min(19vw, clamp(72px, 12vmin, 108px));
+    display: flex;
+    gap: clamp(10px, 3vw, 32px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
     padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
   }
-  #pad div { grid-template-columns: repeat(2, var(--control-size)); gap: clamp(5px, 1.5vw, 10px); }
-  #pad button { height: var(--control-size); font-size: clamp(32px, 5vmin, 44px); }
+  #pad div {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 320px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(6px, 1.6vw, 12px);
+  }
+  #pad button {
+    width: 100%;
+    height: clamp(88px, 28vmin, 144px);
+    padding: 0;
+    font-size: clamp(40px, 12vmin, 64px);
+    line-height: 1;
+    border: 1px solid #ffffff52;
+    border-radius: 18px;
+    background: #233650d9;
+  }
+  #pad button:active { background: #296866; }
   #ov { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .card { box-sizing: border-box; width: 100%; max-width: min(92vw, 800px); max-height: 100%; overflow-y: auto; padding: clamp(16px, 4vw, 28px); }
   .card h2 { font-size: clamp(26px, 5vmin, 40px); line-height: 1.2; }
