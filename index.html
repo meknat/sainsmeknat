@@ -66,11 +66,11 @@ button.go{background:var(--ac);color:#04221f;font-weight:700;text-align:center}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const LV=[
-{n:"Level 1: Air Terjun Fizik",m:"Misi: Kumpul 3 Kristal Tenaga dan jawab soalan Fizik. Kemudian masuki portal!",col:0x74a38b,bg:0x9ed9dc,
+{n:"Level 1: Air Terjun Fizik",m:"Cari 3 bilah kincir di tepi sungai. Jawab soalan Fizik untuk memasangnya.",col:0x74a38b,bg:0x9ed9dc,
 q:[["Apakah unit SI bagi daya?",["Joule","Newton","Watt"],1],["Apakah yang menyebabkan objek jatuh ke Bumi?",["Graviti","Magnetisme","Geseran"],0],["Bunyi tidak boleh merambat melalui…",["Air","Kayu","Vakum"],2]]},
-{n:"Level 2: Gurun Kimia",m:"Misi: Kumpul 3 Sampel Kimia dan jawab soalan Kimia. Cari portal!",col:0xecc585,bg:0xf5ce9f,
+{n:"Level 2: Gurun Kimia",m:"Cari 3 botol ramuan. Jawab soalan Kimia untuk mencampurkan warnanya.",col:0xecc585,bg:0xf5ce9f,
 q:[["Apakah formula kimia bagi air?",["H₂O","CO₂","NaCl"],0],["Gas manakah yang diperlukan untuk pembakaran?",["Nitrogen","Oksigen","Hidrogen"],1],["Larutan dengan pH 7 bersifat…",["Asid","Alkali","Neutral"],2]]},
-{n:"Level 3: Hutan Cahaya Biologi",m:"Misi: Kumpul 3 Spora Hidup dan jawab soalan Biologi. Portal terakhir menanti!",col:0x325758,bg:0x24324e,
+{n:"Level 3: Hutan Cahaya Biologi",m:"Cari 3 kelip-kelip. Jawab soalan Biologi supaya ia ikut Izzul.",col:0x325758,bg:0x24324e,
 q:[["Organel manakah menjana tenaga dalam sel?",["Mitokondrion","Nukleus","Vakuol"],0],["Proses tumbuhan menghasilkan makanan dipanggil…",["Respirasi","Fotosintesis","Pencernaan"],1],["Organ manakah mengepam darah ke seluruh badan?",["Paru-paru","Hati","Jantung"],2]]}
 ];
 const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(R.domElement);
@@ -227,36 +227,171 @@ function makeBiome(level) {
   scene.userData.waterStreaks=moving;
   return scene;
 }
+const itemNames = ["bilah kincir", "botol ramuan", "kelip-kelip"];
+const potionColors = [0xff5a92, 0x48dfff, 0xb67cff];
+let station, wheel, bowlFill, bubbles, reward = null, pendingReward = null;
+const flightTarget = new THREE.Vector3();
+const cameraTarget = new THREE.Vector3();
+const cameraEye = new THREE.Vector3();
+function piece(parent, shape, color, x,y,z, w,h,d, bright=false) {
+  const mesh = new THREE.Mesh(sceneryShapes[shape],new THREE.MeshStandardMaterial({
+    color, emissive: bright ? color : 0, emissiveIntensity: bright ? .65 : 0
+  }));
+  mesh.position.set(x,y,z); mesh.scale.set(w,h,d); parent.add(mesh);
+  return mesh;
+}
+function makeItem(level,k) {
+  const item=new THREE.Group();
+  if(level===0) {
+    piece(item,"block",0x955227,0,0,0,.15,1.9,.16);
+    piece(item,"block",0xffb85a,0,.25,0,.68,1.15,.23);
+    piece(item,"block",0xffe1a0,0,.54,0,.74,.13,.27);
+  } else if(level===1) {
+    piece(item,"round",potionColors[k],0,-.08,0,.57,.63,.57,true);
+    piece(item,"trunk",0xd8f6ff,0,.59,0,.22,.38,.22);
+    piece(item,"block",0x9a673f,0,.82,0,.39,.17,.39);
+  } else {
+    piece(item,"round",0xfff489,0,0,0,.23,.22,.4,true);
+    for(const side of [-1,1]) {
+      const wing=piece(item,"round",0xb3f9ff,side*.26,.13,0,.27,.06,.22,true);
+      wing.rotation.z=side*.35;
+    }
+  }
+  return item;
+}
+function prepareStation(level) {
+  station=new THREE.Group();
+  station.position.set(0,0,level===0?-30:-20);
+  W.add(station);
+  reward=null;pendingReward=null;
+  if(level===0) {
+    piece(station,"block",0x774324,0,1.4,-.4,.85,2.8,.8);
+    wheel=new THREE.Group();wheel.position.set(0,2.8,.15);station.add(wheel);
+    piece(wheel,"round",0xc8924b,0,0,0,.47,.47,.42);
+  } else if(level===1) {
+    piece(station,"trunk",0x624958,0,.7,0,1.55,1.4,1.55);
+    bowlFill=piece(station,"round",0x7e6483,0,1.4,0,1.44,.12,1.44);
+    bubbles=new THREE.Group();station.add(bubbles);bubbles.visible=false;
+    [0xff7979,0xffb64c,0xffee81,0x7fffaf,0x70eaff,0xbd92ff].forEach((color,k)=>{
+      piece(bubbles,"round",color,Math.sin(k*2.4),2,Math.cos(k*2.4),.22,.22,.22,true);
+    });
+  }
+}
+function beginReward(item) {
+  reward={item,time:0,start:item.position.clone()};
+  item.visible=true;
+}
+// Run rewards after the feedback card closes so the animation stays visible.
+function updateMission(dt,t) {
+  for(const item of orbs) {
+    if(!item.userData.done) {
+      item.rotation.y+=dt*(lvl===2?2:1);
+      item.position.y=1.6+.23*Math.sin(t*.003+item.userData.slot);
+    }
+  }
+  if(lvl===0 && portalOpen) wheel.rotation.z-=dt*1.4;
+  if(lvl===1 && bubbles.visible) bubbles.children.forEach((bubble,k)=>{
+    bubble.position.y=1.55+(t*.0015+k*.65)%3.8;
+  });
+  if(reward) reward.time+=dt;
+  if(lvl===2) {
+    for(const fly of orbs.filter(obj=>obj.userData.done)) {
+      const phase=t*.002+fly.userData.order*2.1;
+      const headingHome=portalOpen || (got===3 && reward && reward.time>1.5);
+      if(headingHome) {
+        flightTarget.copy(portal.position);
+        flightTarget.x+=1.8*Math.cos(phase); flightTarget.y+=1.8*Math.sin(phase);
+      } else if(reward && reward.item===fly && got===3) {
+        flightTarget.copy(P.position);flightTarget.x+=.65;flightTarget.y+=2.8;
+      } else {
+        flightTarget.copy(P.position);flightTarget.x+=1.35*Math.cos(phase);
+        flightTarget.z+=1.35*Math.sin(phase);flightTarget.y+=1.9+.35*Math.sin(phase);
+      }
+      fly.position.lerp(flightTarget,1-Math.exp(-dt*(headingHome?2:6)));
+    }
+  }
+  if(!reward)return;
+  const {item,time,start}=reward, u=Math.min(1,time/1.15);
+  if(lvl<2) {
+    flightTarget.copy(station.position);flightTarget.y=lvl===0?2.8:2.6;
+    if(!reward.delivered){item.position.lerpVectors(start,flightTarget,u);item.position.y+=Math.sin(u*Math.PI)*2;}
+    if(u===1 && !reward.delivered) {
+      reward.delivered=true;
+      if(lvl===0) {
+        const spoke=new THREE.Group();wheel.add(spoke);spoke.rotation.z=(got-1)*Math.PI*2/3;
+        spoke.add(item);item.position.set(0,1.14,0);item.rotation.set(0,0,0);
+      } else {
+        item.rotation.z=-1.9;
+        const stream=piece(station,"trunk",potionColors[item.userData.slot],.58,1.91,0,.09,1,.09,true);
+        reward.stream=stream;bowlFill.material.color.setHex(potionColors[item.userData.slot]);
+        bowlFill.scale.y=.12+got*.09;
+        if(got===3)bubbles.visible=true;
+      }
+    }
+    if(lvl===0 && reward.delivered && got===3)wheel.rotation.z-=dt*1.4;
+  }
+  if(time> (lvl===2 && got===3?3.6:2.4)) {
+    if(lvl===1){item.visible=false;reward.stream.visible=false;}
+    reward=null;
+    if(got===3){portal.visible=true;portalOpen=true;}
+  }
+}
+
 function build(i){
-  if(W)S.remove(W);W=new THREE.Group();S.add(W);const d=LV[i];
+  if(W){
+    W.remove(biome);
+    const shared=new Set(Object.values(sceneryShapes));
+    W.traverse(obj=>{
+      if(obj.geometry && !shared.has(obj.geometry))obj.geometry.dispose();
+      if(obj.material)obj.material.dispose();
+    });
+    S.remove(W);
+  }
+  W=new THREE.Group();S.add(W);const d=LV[i];
   S.background=new THREE.Color(d.bg);S.fog=new THREE.Fog(d.bg,34,115);
   const g=new THREE.Mesh(new THREE.CircleGeometry(48,48),new THREE.MeshStandardMaterial({color:d.col,roughness:.9}));g.rotation.x=-Math.PI/2;W.add(g);
   biome=biomeCache[i] || (biomeCache[i]=makeBiome(i));
   W.add(biome);
+  prepareStation(i);
+  if(i===0){
+    piece(W,"round",0x41aebc,-3,.014,-31,4,.047,17);
+  }
   orbs=[];
-  for(let k=0;k<3;k++){const o=new THREE.Mesh(new THREE.IcosahedronGeometry(.8,0),new THREE.MeshStandardMaterial({color:0xfde047,emissive:0xfacc15,emissiveIntensity:.9}));
-    const[x,z]=ring([8,32]);o.position.set(x,1.6,z);o.userData={q:d.q[k],done:false};W.add(o);orbs.push(o)}
+  for(let k=0;k<3;k++){
+    const item=makeItem(i,k);
+    const angle=k*2*Math.PI/3+.4;
+    const x=i===0?[-7,1.6,-8][k]:Math.sin(angle)*(12+3*k);
+    const z=i===0?[-15,-24,-35][k]:-Math.cos(angle)*(12+3*k);
+    item.position.set(x,1.6,z);
+    item.userData={q:d.q[k],slot:k,done:false};W.add(item);orbs.push(item);
+  }
   portal=new THREE.Mesh(new THREE.TorusGeometry(2,.3,16,40),new THREE.MeshBasicMaterial({color:0x4fd1c5}));
-  const[px,pz]=ring([30,40]);portal.position.set(px,2.4,pz);portal.visible=false;W.add(portal);
+  portal.position.copy(station.position);portal.position.x+=5;portal.position.y=2.4;
+  portal.visible=false;W.add(portal);
   P.position.set(0,0,0);yaw=0;got=0;lives=3;portalOpen=false;cool=0;hud();
 }
 function hud(){const d=LV[lvl];lv.textContent=d.n;sc.textContent=score;hp.textContent="❤️".repeat(lives)+"🖤".repeat(3-lives);
   mission.textContent=d.m+" ("+got+"/3)"+(portalOpen?" | Portal: "+Math.round(P.position.distanceTo(portal.position))+"m":"")}
 const ov=document.getElementById("ov");
 function show(h){ov.innerHTML='<div class="card">'+h+'</div>';ov.style.display="flex";paused=true}
-function hide(){ov.style.display="none";paused=false}
-function start(i){lvl=i;build(i);show('<h2>'+LV[i].n+'</h2><p>'+LV[i].m+'</p><p>Kawalan: W/A/S/D atau anak panah (atau butang skrin). Sentuh bebola kuning untuk soalan.</p><button class="o go" id="b">Mula</button>');b.onclick=hide}
+function hide(){ov.style.display="none";paused=false;if(pendingReward){beginReward(pendingReward);pendingReward=null;}}
+function start(i){lvl=i;build(i);show('<h2>'+LV[i].n+'</h2><p>'+LV[i].m+'</p><p>Kawalan: W/A/S/D atau anak panah (atau butang skrin). Dekati '+itemNames[i]+' untuk buka soalan.</p><button class="o go" id="b">Mula</button>');b.onclick=hide}
 function ask(o){
   const[q,opts,ans]=o.userData.q;
   show('<h2>🔬 Soalan Sains</h2><p>'+q+'</p>'+opts.map((t,i)=>'<button class="o" data-i="'+i+'">'+t+'</button>').join(''));
   ov.querySelectorAll(".o").forEach(btn=>btn.onclick=()=>{
-    if(+btn.dataset.i===ans){o.userData.done=true;o.visible=false;got++;score+=100;
-      if(got===3){portalOpen=true;portal.visible=true;show('<h2>✅ Betul!</h2><p>Semua misi selesai. Portal telah dibuka — cari cincin hijau kebiruan!</p><button class="o go" id="b">Teruskan</button>')}
-      else show('<h2>✅ Betul! +100</h2><p>Teruskan kutip bahan seterusnya.</p><button class="o go" id="b">Teruskan</button>');
+    if(+btn.dataset.i===ans){o.userData.done=true;got++;score+=100;
+      o.userData.order=got;pendingReward=o;
+      const result=[
+        got===3?"Bilah terakhir! Jom lihat kincir berputar.":"Satu lagi bilah sedia dipasang pada kincir.",
+        got===3?"Ramuan lengkap! Jom lihat buih pelangi.":"Jom tuang ramuan ini ke dalam bekas.",
+        got===3?"Kelip-kelip terakhir mahu singgah di sebelah nama Izzul!":"Seekor kelip-kelip akan menemani Izzul."
+      ];
+      show('<h2>✅ Betul! +100</h2><p>'+result[lvl]+'</p><button class="o go" id="b">Lihat</button>');
     }else{lives--;
       if(lives<=0){score=Math.max(0,score-50);show('<h2>💥 Tenaga Habis</h2><p>Anda kehabisan nyawa. Cuba level ini semula!</p><button class="o go" id="b">Ulang Level</button>');hud();b.onclick=()=>start(lvl);return}
-      show('<h2>❌ Salah</h2><p>Jawapan betul: <b>'+opts[ans]+'</b>. Cuba lagi bebola itu.</p><button class="o go" id="b">Teruskan</button>');
-      const f=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));P.position.addScaledVector(f,3)}
+      show('<h2>❌ Salah</h2><p>Jawapan betul: <b>'+opts[ans]+'</b>. Cuba semula soalan ini.</p><button class="o go" id="b">Teruskan</button>');
+      const away=P.position.clone().sub(o.position).setY(0);if(away.lengthSq()<.001)away.z=1;P.position.addScaledVector(away.normalize(),3)}
     cool=1.2;hud();document.getElementById("b").onclick=hide});
 }
 function next(){
@@ -266,7 +401,7 @@ function next(){
 }
 let last=performance.now();
 function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05);last=t;
-  if(!paused){
+  if(!paused && !reward){
     const turn=((keys.arrowleft||keys.a)?1:0)-((keys.arrowright||keys.d)?1:0);yaw+=turn*2.2*dt;
     const mv=((keys.arrowup||keys.w)?1:0)-((keys.arrowdown||keys.s)?1:0);
     P.position.x-=Math.sin(yaw)*mv*7*dt;P.position.z-=Math.cos(yaw)*mv*7*dt;
@@ -283,19 +418,26 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05
     if(portalOpen&&P.position.distanceTo(portal.position.clone().setY(0))<2.6){portalOpen=false;next()}
     hud();
   }
-  orbs.forEach((o,i)=>{o.rotation.y+=dt*2;o.position.y=1.6+Math.sin(t/400+i)*.3});
+  updateMission(dt,t);
   biome.userData.waterStreaks.forEach((streak,k)=>{streak.position.y=16-(t*.009+k*3.7)%15;});
   if(portal)portal.rotation.z+=dt*2;
   const cx=P.position.x+Math.sin(yaw)*7,cz=P.position.z+Math.cos(yaw)*7;
-  C.position.lerp(new THREE.Vector3(cx,4.5,cz),.15);C.lookAt(P.position.x,1.5,P.position.z);
+  cameraTarget.copy(P.position);cameraTarget.y+=1.5;
+  cameraEye.set(cx,4.5,cz);
+  if(reward && lvl<2){
+    cameraTarget.copy(station.position);cameraTarget.y+=2;
+    cameraEye.copy(cameraTarget);cameraEye.add(new THREE.Vector3(3,2,7));
+  } else if(reward && lvl===2 && got===3 && reward.time>1.5){
+    cameraTarget.copy(reward.item.position);
+    cameraEye.copy(cameraTarget);cameraEye.z+=6;cameraEye.y+=2;
+  }
+  C.position.lerp(cameraEye,.15);C.lookAt(cameraTarget);
   R.render(S,C)}
 addEventListener("resize",()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()});
 build(0);
-show('<h2>🧪 Sains Quest 3D</h2><p>Jelajahi tiga dunia sains: <b>Fizik</b>, <b>Kimia</b> dan <b>Biologi</b>. Kutip bebola tenaga, jawab soalan, dan masuki portal untuk naik level.</p><p>Anda ada 3 nyawa setiap level.</p><button class="o go" id="b">Mula Mengembara</button>');
+show('<h2>🧪 Sains Quest 3D</h2><p>Jelajahi tiga dunia sains: <b>Fizik</b>, <b>Kimia</b> dan <b>Biologi</b>. Cari bilah kincir, botol ramuan dan kelip-kelip. Jawab soalan untuk menghidupkan setiap dunia.</p><p>Anda ada 3 nyawa setiap level.</p><button class="o go" id="b">Mula Mengembara</button>');
 b.onclick=hide;
 requestAnimationFrame(loop);
 </script>
 </body>
 </html>
-
-
